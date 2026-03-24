@@ -260,6 +260,11 @@ void Camera::captureThreadFn()
 				if( ! mK4aPlayback )
 					k4a_device_get_capture( mK4aDevice, &capture, K4A_WAIT_INFINITE );
 				else { // playback frame
+					if( mPlaybackSeekRequested.exchange( false ) ) {
+						uint64_t seekTimestamp = std::min( mPlaybackSeekTimestamp.load(), mPlaybackDurationTimestamp );
+						k4a_playback_seek_timestamp( mK4aPlayback, seekTimestamp, K4A_PLAYBACK_SEEK_BEGIN );
+						mPlaybackTimerLastFrameTime = mPlaybackTimer.getSeconds() - playbackFrameDuration;
+					}
 					while( mPlaybackTimer.getSeconds() - mPlaybackTimerLastFrameTime < playbackFrameDuration )
 						std::this_thread::sleep_for( chrono::microseconds( 1000 ) ); // this could be made to optionally spin-wait or using an OS-specific high resolution timer
 					mPlaybackTimerLastFrameTime = mPlaybackTimer.getSeconds();
@@ -437,6 +442,27 @@ bool Camera::update( bool waitForFrame )
 	}
 
 	return ! mStoppingCapture;
+}
+
+void Camera::seekPlaybackTimestamp( uint64_t timestampUsec )
+{
+	if( ! mK4aPlayback )
+		return;
+
+	mPlaybackSeekTimestamp = std::min( timestampUsec, mPlaybackDurationTimestamp );
+	CaptureData *staleCaptureData = nullptr;
+	while( mReadyCaptureDataCcb.tryPopBack( &staleCaptureData ) ) {
+		mUnusedCaptureDataCcb.pushFront( staleCaptureData );
+	}
+	mPlaybackSeekRequested = true;
+}
+
+void Camera::seekPlaybackSeconds( double seconds )
+{
+	if( seconds < 0.0 )
+		seconds = 0.0;
+
+	seekPlaybackTimestamp( static_cast<uint64_t>( seconds * 1000000.0 ) );
 }
 
 //! If \a synchronizedImages, will return false if not both depth and color are present

@@ -189,6 +189,8 @@ class Camera {
 	uint64_t			getPlaybackTimestamp() const { return mPlaybackDurationTimestamp; }
 	//! Returns timestamp representing the duration of the recording in seconds
 	double				getPlaybackDurationSeconds() const { return mPlaybackDurationTimestamp / 1000000.; }
+	void				seekPlaybackTimestamp( uint64_t timestampUsec );
+	void				seekPlaybackSeconds( double seconds );
 
 	// IMU
 	//! Starts the camera's IMU sample stream
@@ -274,6 +276,8 @@ class Camera {
 	std::filesystem::path		mPlaybackPath;
 	bool						mPlaybackLoop;
 	uint64_t					mPlaybackDurationTimestamp;
+	std::atomic<bool>			mPlaybackSeekRequested = false;
+	std::atomic<uint64_t>		mPlaybackSeekTimestamp = 0;
 
 	// IMU
 	ImuSample					mImuSample;
